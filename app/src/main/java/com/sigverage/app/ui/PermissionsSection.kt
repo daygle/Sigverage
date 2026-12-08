@@ -103,7 +103,6 @@ private fun takeSnapshot(
 fun PermissionsSection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val activity = context as? Activity
-    @Suppress("DEPRECATION")
     val lifecycleOwner = LocalLifecycleOwner.current
 
     // Permissions requested since this screen opened, so an unseen permission

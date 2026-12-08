@@ -1,7 +1,7 @@
 package com.sigverage.app.permissions
 
 import android.Manifest
-import android.annotation.SuppressLint
+import android.os.Build
 import com.sigverage.app.R
 
 /**
@@ -28,55 +28,80 @@ data class PermissionItem(
  * Single source of truth for both the manifest declaration and the
  * per-row UI display in the Settings screen. Adding/removing a permission
  * here updates both at once (the manifest is hand-maintained alongside).
+ *
+ * Permissions that only exist from a given API level are added only on
+ * devices that have them: listing `POST_NOTIFICATIONS` on Android 12, or
+ * `ACCESS_BACKGROUND_LOCATION` on Android 9, would show a row that can never
+ * be granted. Gating the entries also keeps the constant references inside
+ * `Build.VERSION.SDK_INT` checks, so lint's InlinedApi check is satisfied
+ * without suppressing it.
  */
-@SuppressLint("InlinedApi")
-val PERMISSIONS_INVENTORY: List<PermissionItem> = listOf(
-    PermissionItem(
-        key = "fine_location",
-        labelRes = R.string.perm_fine_location_label,
-        descriptionRes = R.string.perm_fine_location_desc,
-        permission = Manifest.permission.ACCESS_FINE_LOCATION,
-        runtime = true,
-        required = true,
-    ),
-    PermissionItem(
-        key = "coarse_location",
-        labelRes = R.string.perm_coarse_location_label,
-        descriptionRes = R.string.perm_coarse_location_desc,
-        permission = Manifest.permission.ACCESS_COARSE_LOCATION,
-        runtime = true,
-        required = true,
-    ),
-    PermissionItem(
-        key = "background_location",
-        labelRes = R.string.perm_background_location_label,
-        descriptionRes = R.string.perm_background_location_desc,
-        permission = Manifest.permission.ACCESS_BACKGROUND_LOCATION,
-        runtime = true,
-        required = false,
-    ),
-    PermissionItem(
-        key = "post_notifications",
-        labelRes = R.string.perm_post_notifications_label,
-        descriptionRes = R.string.perm_post_notifications_desc,
-        permission = Manifest.permission.POST_NOTIFICATIONS,
-        runtime = true,
-        required = false,
-    ),
-    PermissionItem(
-        key = "activity_recognition",
-        labelRes = R.string.perm_activity_recognition_label,
-        descriptionRes = R.string.perm_activity_recognition_desc,
-        permission = Manifest.permission.ACTIVITY_RECOGNITION,
-        runtime = true,
-        required = false,
-    ),
-    PermissionItem(
-        key = "read_phone_state",
-        labelRes = R.string.perm_phone_state_label,
-        descriptionRes = R.string.perm_phone_state_desc,
-        permission = Manifest.permission.READ_PHONE_STATE,
-        runtime = false,
-        required = false,
-    ),
-)
+val PERMISSIONS_INVENTORY: List<PermissionItem> = buildList {
+    add(
+        PermissionItem(
+            key = "fine_location",
+            labelRes = R.string.perm_fine_location_label,
+            descriptionRes = R.string.perm_fine_location_desc,
+            permission = Manifest.permission.ACCESS_FINE_LOCATION,
+            runtime = true,
+            required = true,
+        )
+    )
+    add(
+        PermissionItem(
+            key = "coarse_location",
+            labelRes = R.string.perm_coarse_location_label,
+            descriptionRes = R.string.perm_coarse_location_desc,
+            permission = Manifest.permission.ACCESS_COARSE_LOCATION,
+            runtime = true,
+            required = true,
+        )
+    )
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        // Background location was split out of ACCESS_FINE_LOCATION in API 29.
+        add(
+            PermissionItem(
+                key = "background_location",
+                labelRes = R.string.perm_background_location_label,
+                descriptionRes = R.string.perm_background_location_desc,
+                permission = Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+                runtime = true,
+                required = false,
+            )
+        )
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        add(
+            PermissionItem(
+                key = "post_notifications",
+                labelRes = R.string.perm_post_notifications_label,
+                descriptionRes = R.string.perm_post_notifications_desc,
+                permission = Manifest.permission.POST_NOTIFICATIONS,
+                runtime = true,
+                required = false,
+            )
+        )
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        add(
+            PermissionItem(
+                key = "activity_recognition",
+                labelRes = R.string.perm_activity_recognition_label,
+                descriptionRes = R.string.perm_activity_recognition_desc,
+                permission = Manifest.permission.ACTIVITY_RECOGNITION,
+                runtime = true,
+                required = false,
+            )
+        )
+    }
+    add(
+        PermissionItem(
+            key = "read_phone_state",
+            labelRes = R.string.perm_phone_state_label,
+            descriptionRes = R.string.perm_phone_state_desc,
+            permission = Manifest.permission.READ_PHONE_STATE,
+            runtime = false,
+            required = false,
+        )
+    )
+}

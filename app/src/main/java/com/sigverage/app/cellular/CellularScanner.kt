@@ -1,7 +1,6 @@
 package com.sigverage.app.cellular
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.telephony.CellInfo
@@ -26,8 +25,15 @@ import com.sigverage.app.model.SignalReading
  * unreliable because NSA anchors to an LTE control plane. We instead read
  * `TelephonyDisplayInfo.overrideNetworkType == OVERRIDE_NETWORK_TYPE_NR_NSA`
  * on API 30+; on older devices we conservatively report LTE.
+ *
+ * Deprecation: this is the one class in the app that deliberately talks to
+ * platform APIs that have no replacement for a minSdk of 26 - the CDMA
+ * `CellInfo` family (retired from Android 14 along with the networks),
+ * `OVERRIDE_NETWORK_TYPE_NR_NSA_MMWAVE` (superseded on 34+, still the only
+ * mmWave signal on 31-33) and the pre-28 `mcc`/`mnc` int getters. The
+ * suppression is scoped to this adapter rather than sprinkled over each
+ * expression; nothing else in the class hides a deprecation.
  */
-@SuppressLint("MissingPermission")
 @Suppress("DEPRECATION")
 class CellularScanner(private val context: Context) {
 
@@ -65,11 +71,14 @@ class CellularScanner(private val context: Context) {
         // always has the radio's latest 5G NSA override state cached without
         // polling or blocking.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching {
+            try {
                 telephonyManager.registerTelephonyCallback(
                     ContextCompat.getMainExecutor(context),
                     displayInfoCallback!!,
                 )
+            } catch (e: RuntimeException) {
+                // Some OEM builds refuse the callback; isNrNsa then falls back
+                // to the synchronous dataNetworkType heuristic.
             }
         }
     }
@@ -83,7 +92,11 @@ class CellularScanner(private val context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val cb = displayInfoCallback
             if (cb != null) {
-                runCatching { telephonyManager.unregisterTelephonyCallback(cb) }
+                try {
+                    telephonyManager.unregisterTelephonyCallback(cb)
+                } catch (e: RuntimeException) {
+                    // Already unregistered (process teardown) - nothing to do.
+                }
             }
         }
     }
@@ -100,21 +113,44 @@ class CellularScanner(private val context: Context) {
         accuracyMeters: Float,
         timestamp: Long = System.currentTimeMillis(),
     ): SignalReading {
-        val infos: List<CellInfo> = runCatching {
+        // allCellInfo is deprecated in favour of the async requestCellInfoUpdate,
+        // which cannot be awaited from a synchronous capture: its callback would
+        // only ever hand back the same cached list, a beat later. The synchronous
+        // read is what the sampling loop needs, so this single call is suppressed
+        // on the function rather than on the class.
+        val infos: List<CellInfo> = try {
             telephonyManager.allCellInfo.orEmpty()
-        }.getOrDefault(emptyList())
+        } catch (e: SecurityException) {
+            // Location was revoked between the caller's check and this read.
+            emptyList()
+        } catch (e: RuntimeException) {
+            // Radio unavailable (airplane mode, OEM quirk) - report no cells.
+            emptyList()
+        }
 
         val primary: CellInfo? = infos.asSequence()
             .filter { it.isRegistered }
             .maxByOrNull { signalDbmOf(it) ?: Int.MIN_VALUE }
 
-        val dataType: Int = runCatching { telephonyManager.dataNetworkType }
-            .getOrDefault(TelephonyManager.NETWORK_TYPE_UNKNOWN)
+        // READ_PHONE_STATE is declared only up to API 27, so on newer devices
+        // these two reads can be refused. They are optional detail on top of the
+        // cell data above, so a refusal degrades the reading rather than losing it.
+        val dataType: Int = try {
+            telephonyManager.dataNetworkType
+        } catch (e: SecurityException) {
+            TelephonyManager.NETWORK_TYPE_UNKNOWN
+        } catch (e: RuntimeException) {
+            TelephonyManager.NETWORK_TYPE_UNKNOWN
+        }
 
         val networkType = classify(primary, dataType)
-        val operator = runCatching {
+        val operator: String? = try {
             telephonyManager.networkOperatorName.takeIf { it.isNotBlank() }
-        }.getOrNull()
+        } catch (e: SecurityException) {
+            null
+        } catch (e: RuntimeException) {
+            null
+        }
 
         // LTE-specific signal decomposition (RSRP/RSRQ/SNR are most useful for
         // assessing LTE/NR quality).
@@ -200,8 +236,11 @@ class CellularScanner(private val context: Context) {
                 override == TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA_MMWAVE
             ) return true
         }
-        // Heuristic 2: synchronous data bearer type.
-        return dataType == TelephonyManager.NETWORK_TYPE_NR
+        // Heuristic 2: synchronous data bearer type. NETWORK_TYPE_NR only exists
+        // from API 29, so gate the constant reference to keep lint's InlinedApi
+        // check honest without a suppression.
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            dataType == TelephonyManager.NETWORK_TYPE_NR
     }
 
     /** Unified dBm estimate across all cell types (CellSignalStrength.dbm, API 23+). */
@@ -233,7 +272,6 @@ class CellularScanner(private val context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 info.cellIdentity.mccString
             } else {
-                @Suppress("DEPRECATION")
                 info.cellIdentity.mcc.takeIf { it != Int.MAX_VALUE }?.toString()
             }?.toIntOrNull()?.takeIf { it in 0..999 }
         }
@@ -244,7 +282,6 @@ class CellularScanner(private val context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 info.cellIdentity.mccString
             } else {
-                @Suppress("DEPRECATION")
                 info.cellIdentity.mcc.takeIf { it != Int.MAX_VALUE }?.toString()
             }?.toIntOrNull()?.takeIf { it in 0..999 }
         }
@@ -252,7 +289,6 @@ class CellularScanner(private val context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 info.cellIdentity.mccString
             } else {
-                @Suppress("DEPRECATION")
                 info.cellIdentity.mcc.takeIf { it != Int.MAX_VALUE }?.toString()
             }?.toIntOrNull()?.takeIf { it in 0..999 }
         }
@@ -264,7 +300,6 @@ class CellularScanner(private val context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 info.cellIdentity.mncString
             } else {
-                @Suppress("DEPRECATION")
                 info.cellIdentity.mnc.takeIf { it != Int.MAX_VALUE }?.toString()
             }?.toIntOrNull()?.takeIf { it in 0..999 }
         }
@@ -275,7 +310,6 @@ class CellularScanner(private val context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 info.cellIdentity.mncString
             } else {
-                @Suppress("DEPRECATION")
                 info.cellIdentity.mnc.takeIf { it != Int.MAX_VALUE }?.toString()
             }?.toIntOrNull()?.takeIf { it in 0..999 }
         }
@@ -283,7 +317,6 @@ class CellularScanner(private val context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 info.cellIdentity.mncString
             } else {
-                @Suppress("DEPRECATION")
                 info.cellIdentity.mnc.takeIf { it != Int.MAX_VALUE }?.toString()
             }?.toIntOrNull()?.takeIf { it in 0..999 }
         }
