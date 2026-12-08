@@ -15,14 +15,19 @@ updates:
       # Jars pulled in by the Android Gradle Plugin's own build classpath, not
       # by this project: `./gradlew buildEnvironment` resolves them and
       # `:app:dependencies --configuration debugRuntimeClasspath` does not.
-      # The automatic Gradle dependency submission uploads the whole resolved
-      # build anyway, so GitHub raises alerts for them, and the grouped
-      # security-update job then fails with "dependency_not_found: Job
-      # dependencies not found in the dependency snapshot" because Dependabot
-      # can only bump versions a build file declares. That error failed the
-      # whole Dependabot run, so ignore them here. The real fix for a jar like
-      # these is an AGP upgrade; AGP is declared in gradle/libs.versions.toml
-      # and stays tracked normally.
+      # They reached the dependency graph through the automatic dependency
+      # submission, and the grouped security-update job then failed with
+      # "dependency_not_found: Job dependencies not found in the dependency
+      # snapshot", because Dependabot can only bump versions a build file
+      # declares. .github/workflows/dependency-submission.yml now submits only
+      # the project's compile/runtime classpaths; once the repository's
+      # automatic dependency submission is turned off (Settings -> Advanced
+      # Security -> Dependency graph) these alerts are not created at all and
+      # new toolchain CVEs cannot fail the run.
+      # These entries stay as a fallback: while the unfiltered submission is
+      # still enabled, they are what keeps the Dependabot run green. The real
+      # fix for a jar like these is an AGP upgrade; AGP is declared in
+      # gradle/libs.versions.toml and stays tracked normally.
       - dependency-name: "com.google.guava:guava"
       - dependency-name: "org.apache.commons:commons-lang3"
       - dependency-name: "org.apache.httpcomponents:httpclient"

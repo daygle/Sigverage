@@ -1,0 +1,60 @@
+name: Dependency submission
+
+# Replaces GitHub's "Automatic Dependency Submission (Gradle)", which uploads
+# every configuration it can resolve. That put the Android Gradle Plugin's own
+# toolchain jars (guava, httpclient, bouncycastle, jdom2, jose4j,
+# commons-lang3) into the dependency graph, so GitHub raised alerts for them and
+# the Dependabot security-update job failed with `dependency_not_found` — a jar
+# no build file declares cannot be bumped. Excluding the buildscript `classpath`
+# is not enough on its own: the same jars also resolve through `androidLintTool`,
+# `ksp*ProcessorClasspath` and `_agp_internal_*_kspClasspath`, so this workflow
+# submits an allow-list of the project's own compile/runtime classpaths instead.
+#
+# For this to be the only source of Gradle data, turn off the repository's
+# automatic dependency submission:
+#   Settings -> Advanced Security -> Dependency graph ->
+#   "Automatic dependency submission" -> Disabled
+# Otherwise both submissions run and the unfiltered graph still applies.
+#
+# If a declared dependency needs to be reported, make sure it is resolved by a
+# configuration whose name ends in `CompileClasspath` or `RuntimeClasspath`.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  submit:
+    name: Submit Gradle dependency graph
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Submit app compile/runtime classpaths
+        # Third-party action: pinned to a full commit SHA, like
+        # gradle/actions/setup-gradle in android-ci.yml. Dependabot keeps the
+        # SHA and the comment in sync.
+        uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          # Only the project's own compile and runtime classpaths: this covers
+          # the app's real dependencies and its test dependencies, and drops
+          # build plugins, lint tooling and annotation processors.
+          dependency-graph-include-configurations: '.*([Cc]ompile|Runtime)Classpath'
+          # Submit without also keeping a 30-day artifact on every push to main.
+          dependency-graph: generate-and-submit
