@@ -7,11 +7,10 @@ import com.sigverage.app.R
 /**
  * One logical permission item shown in the Settings → Permissions screen.
  *
- * Every entry is a runtime permission: `runtime` drives the Grant affordance
- * and the permanently-denied detection, and the UI has a single display path
- * (granted / permanently denied / not yet granted). A permission that the
- * platform grants at install time would always read as granted and need no
- * request, so it does not belong in this inventory.
+ * Every entry is a runtime permission, requested from onboarding or from the
+ * Settings → Permissions screen. A permission the platform grants at install
+ * time would always read as granted and need no request, so it does not
+ * belong in this inventory.
  *
  * `required = true` means the app cannot function without this permission;
  * missing required permissions show a red banner above the list.
@@ -21,7 +20,6 @@ data class PermissionItem(
     val labelRes: Int,
     val descriptionRes: Int,
     val permission: String,
-    val runtime: Boolean,
     val required: Boolean = true,
 )
 
@@ -44,7 +42,6 @@ val PERMISSIONS_INVENTORY: List<PermissionItem> = buildList {
             labelRes = R.string.perm_fine_location_label,
             descriptionRes = R.string.perm_fine_location_desc,
             permission = Manifest.permission.ACCESS_FINE_LOCATION,
-            runtime = true,
             required = true,
         )
     )
@@ -54,7 +51,6 @@ val PERMISSIONS_INVENTORY: List<PermissionItem> = buildList {
             labelRes = R.string.perm_coarse_location_label,
             descriptionRes = R.string.perm_coarse_location_desc,
             permission = Manifest.permission.ACCESS_COARSE_LOCATION,
-            runtime = true,
             required = true,
         )
     )
@@ -66,7 +62,6 @@ val PERMISSIONS_INVENTORY: List<PermissionItem> = buildList {
                 labelRes = R.string.perm_background_location_label,
                 descriptionRes = R.string.perm_background_location_desc,
                 permission = Manifest.permission.ACCESS_BACKGROUND_LOCATION,
-                runtime = true,
                 required = false,
             )
         )
@@ -78,7 +73,6 @@ val PERMISSIONS_INVENTORY: List<PermissionItem> = buildList {
                 labelRes = R.string.perm_post_notifications_label,
                 descriptionRes = R.string.perm_post_notifications_desc,
                 permission = Manifest.permission.POST_NOTIFICATIONS,
-                runtime = true,
                 required = false,
             )
         )
@@ -90,7 +84,6 @@ val PERMISSIONS_INVENTORY: List<PermissionItem> = buildList {
                 labelRes = R.string.perm_activity_recognition_label,
                 descriptionRes = R.string.perm_activity_recognition_desc,
                 permission = Manifest.permission.ACTIVITY_RECOGNITION,
-                runtime = true,
                 required = false,
             )
         )
@@ -98,14 +91,13 @@ val PERMISSIONS_INVENTORY: List<PermissionItem> = buildList {
     // READ_PHONE_STATE is optional detail: the carrier name and data network
     // type behind the network label. It is a runtime permission on every
     // supported API level (dangerous since API 23), so it is requested like
-    // the others instead of being advertised as install-time.
+    // the others.
     add(
         PermissionItem(
             key = "read_phone_state",
             labelRes = R.string.perm_phone_state_label,
             descriptionRes = R.string.perm_phone_state_desc,
             permission = Manifest.permission.READ_PHONE_STATE,
-            runtime = true,
             required = false,
         )
     )

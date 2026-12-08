@@ -84,7 +84,7 @@ private fun takeSnapshot(
     // classified as permanently denied.
     val permanently = PERMISSIONS_INVENTORY
         .filter { item ->
-            item.runtime && grants[item.permission] == false &&
+            grants[item.permission] == false &&
                 item.permission in requested && activity != null &&
                 !ActivityCompat.shouldShowRequestPermissionRationale(activity, item.permission)
         }
@@ -255,8 +255,8 @@ private fun PermissionCard(
                 modifier = Modifier.padding(start = 32.dp),
             )
 
-            // Action button (only for runtime permissions that aren't granted)
-            if (!isGranted && item.runtime) {
+            // Action button (only for permissions that aren't granted)
+            if (!isGranted) {
                 Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
