@@ -49,16 +49,9 @@ import org.osmdroid.views.overlay.Overlay
  *   - **Pixel-rect culling**: tiles whose screen rectangle is entirely
  *     off-screen are skipped after projection.
  *   - **Tile-size threshold**: corner grid is suppressed on tiles below
- *     ~22 dp either dimension (rare at zoom ≥ 16; pure safety net).
+ *     ~28 dp either dimension (rare at zoom ≥ 16; pure safety net).
  */
-class CoverageGridOverlay(
-    initialStorageZoom: Int = DEFAULT_STORAGE_ZOOM,
-) : Overlay() {
-
-    var storageZoom: Int = initialStorageZoom
-        set(value) {
-            field = value.coerceIn(MIN_STORAGE_ZOOM, MAX_STORAGE_ZOOM)
-        }
+class CoverageGridOverlay : Overlay() {
 
     private var stats: Map<TileId, CellStats> = emptyMap()
     private var allowed: Set<NetworkType> = NetworkType.entries.toSet()
@@ -170,7 +163,7 @@ class CoverageGridOverlay(
         labelHaloPaint.strokeWidth = LABEL_HALO_WIDTH_DP * density
 
         for ((tile, cellStats) in stats) {
-            if (tile.zoom != storageZoom) continue
+            if (tile.zoom != DEFAULT_STORAGE_ZOOM) continue
 
             // Skip tiles where any operator has been hidden by the user.
             if (hiddenOperators.isNotEmpty() && cellStats.operators.any { it in hiddenOperators }) continue
@@ -231,7 +224,7 @@ class CoverageGridOverlay(
     override fun onSingleTapConfirmed(e: MotionEvent, mapView: MapView): Boolean {
         if (stats.isEmpty()) return false
         val geo = mapView.projection.fromPixels(e.x.toInt(), e.y.toInt())
-        val tile = latLngToTile(geo.latitude, geo.longitude, storageZoom)
+        val tile = latLngToTile(geo.latitude, geo.longitude, DEFAULT_STORAGE_ZOOM)
         val cell = stats[tile]
         val hit = cell != null &&
             (hiddenOperators.isEmpty() || cell.operators.none { it in hiddenOperators }) &&
@@ -423,18 +416,6 @@ class CoverageGridOverlay(
          *  mid-latitudes, which is the closest integer Mercator step ≤ 50 m.
          *  There is no longer a UI slider. */
         const val DEFAULT_STORAGE_ZOOM = 20
-
-        /** Lower clamp for storage zoom. Reserved for a possible future
-         *  re-introduction of a granularity control; no caller currently
-         *  consumes this. Kept as part of the public API rather than
-         *  deleted outright to preserve the option. */
-        const val MIN_STORAGE_ZOOM = 12
-
-        /** Upper clamp for storage zoom. Reserved for a possible future
-         *  re-introduction of a granularity control; mirrors
-         *  [DEFAULT_STORAGE_ZOOM] for now. Kept as part of the public
-         *  API rather than deleted outright. */
-        const val MAX_STORAGE_ZOOM = 20
 
         // ---- Slot grid geometry (private to companion) ----
 

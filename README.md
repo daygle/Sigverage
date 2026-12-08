@@ -81,7 +81,7 @@ It pairs every GPS fix with the serving cell's technology, signal strength and c
 
 Release builds are minified and resource-shrunk but are currently signed with the debug key; a real signing config still has to be wired before publishing.
 
-CI runs `Android CI` (assemble, lint and unit tests), `CodeQL` and a filtered `Dependency submission` workflow on every pull request to `main`.
+CI runs `Android CI` (assemble, lint and unit tests) and `CodeQL` on every pull request to `main`; the filtered `Dependency submission` workflow runs on pushes to `main`.
 
 ---
 
