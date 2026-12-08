@@ -1,7 +1,6 @@
 package com.sigverage.app.ui
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -92,7 +91,6 @@ import com.sigverage.app.R
  * grant result and adjust the Done copy accordingly.
  */
 @Composable
-@SuppressLint("InlinedApi")
 fun OnboardingScreen(
     settingsViewModel: SettingsViewModel,
 ) {
@@ -189,7 +187,14 @@ fun OnboardingScreen(
                 body = stringResource(R.string.onboarding_notifications_body),
                 cta = stringResource(R.string.onboarding_notifications_grant),
                 onContinue = {
-                    notificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    // POST_NOTIFICATIONS only exists on Android 13+; older
+                    // devices never prompt for it, so move on instead of
+                    // launching a request that is denied before it is shown.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        step = step.next()
+                    }
                 },
             )
             OnboardingStep.ActivityRecognition -> OnboardingPage(
@@ -198,7 +203,12 @@ fun OnboardingScreen(
                 body = stringResource(R.string.onboarding_activity_body),
                 cta = stringResource(R.string.onboarding_activity_grant),
                 onContinue = {
-                    activityLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                    // ACTIVITY_RECOGNITION is runtime-grantable only from API 29.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        activityLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                    } else {
+                        step = step.next()
+                    }
                 },
             )
             OnboardingStep.BackgroundLocation -> OnboardingPage(
@@ -236,8 +246,12 @@ fun OnboardingScreen(
                     showBackgroundDialog = false
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         backgroundSettingsLauncher.launch(appDetailsSettingsIntent(context.packageName))
-                    } else {
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         backgroundPermLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    } else {
+                        // Below API 29 background location is not a permission at
+                        // all - the foreground grant is the whole story.
+                        step = step.next()
                     }
                 },
                 onDismiss = { showBackgroundDialog = false },

@@ -65,6 +65,9 @@ data class FixSample(
  * stationary device stops waking the radio. `lastKnown()` reads only cached
  * fixes and never powers the radio.
  */
+// Every platform read below is gated on hasFineLocation() a line earlier; lint
+// cannot see through that helper, so the guard lives here rather than being
+// repeated as a suppression at each call site.
 @SuppressLint("MissingPermission")
 class LocationTracker(private val context: Context) {
 

@@ -126,6 +126,10 @@ fun SettingsScreen(
     var showBatteryThresholdDialog by remember { mutableStateOf(value = false) }
     var editingSchedule by remember { mutableStateOf<RecordingSchedule?>(null) }
     val context = LocalContext.current
+    // Import/export results are formatted inside a coroutine, not in
+    // composition, so they read from the application context: it outlives
+    // activity recreation and keeps resource reads off LocalContext.
+    val appContext = context.applicationContext
     val scope = rememberCoroutineScope()
     val csvExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv"),
@@ -133,11 +137,10 @@ fun SettingsScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val n = settingsViewModel.exportCsv(uri)
-            @Suppress("LocalContextGetResourceValueCall", "LocalContextResourcesRead")
             val msg = when {
-                n > 0 -> context.resources.getQuantityString(R.plurals.export_done, n, n)
-                n == 0 -> context.getString(R.string.export_nothing)
-                else -> context.getString(R.string.export_failed, "I/O error")
+                n > 0 -> appContext.resources.getQuantityString(R.plurals.export_done, n, n)
+                n == 0 -> appContext.getString(R.string.export_nothing)
+                else -> appContext.getString(R.string.export_failed, "I/O error")
             }
             settingsViewModel.emitEvent(msg)
         }
@@ -148,11 +151,10 @@ fun SettingsScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val n = settingsViewModel.importCsv(uri)
-            @Suppress("LocalContextGetResourceValueCall", "LocalContextResourcesRead")
             val msg = when {
-                n > 0 -> context.resources.getQuantityString(R.plurals.import_done, n, n)
-                n == 0 -> context.getString(R.string.import_nothing)
-                else -> context.getString(R.string.import_failed, "I/O error")
+                n > 0 -> appContext.resources.getQuantityString(R.plurals.import_done, n, n)
+                n == 0 -> appContext.getString(R.string.import_nothing)
+                else -> appContext.getString(R.string.import_failed, "I/O error")
             }
             settingsViewModel.emitEvent(msg)
         }
@@ -746,7 +748,11 @@ private fun readReliabilityStatus(context: Context): ReliabilityStatus {
 private fun openBatteryOptimizationSettings(context: Context) {
     val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    runCatching { context.startActivity(intent) }
+    try {
+        context.startActivity(intent)
+    } catch (e: RuntimeException) {
+        // No battery-optimisation screen on this build; the row is informational.
+    }
 }
 
 private fun openExactAlarmSettings(context: Context) {
@@ -755,12 +761,16 @@ private fun openExactAlarmSettings(context: Context) {
         Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
         Uri.fromParts("package", context.packageName, null),
     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    runCatching { context.startActivity(perApp) }.onFailure {
-        runCatching {
+    try {
+        context.startActivity(perApp)
+    } catch (e: RuntimeException) {
+        try {
             context.startActivity(
                 Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
+        } catch (nested: RuntimeException) {
+            // Neither the per-app nor the alarm-list screen is reachable here.
         }
     }
 }
@@ -1090,7 +1100,6 @@ private fun retentionLabelFor(days: Int): String = when (days) {
 @Composable
 private fun PermissionsAccessPage(onBack: () -> Unit) {
     val context = LocalContext.current
-    @Suppress("DEPRECATION")
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var reliability by remember { mutableStateOf(readReliabilityStatus(context)) }

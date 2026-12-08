@@ -173,7 +173,6 @@ fun MainScreen(
     val onboardingDoneLatest by rememberUpdatedState(settingsUi.onboardingCompleted)
     val isSamplingLatest by rememberUpdatedState(ui.isSampling)
 
-    @Suppress("DEPRECATION")
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->

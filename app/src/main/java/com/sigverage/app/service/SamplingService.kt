@@ -110,11 +110,14 @@ class SamplingService : Service() {
         // the same "moving" state the service currently holds. An intent
         // without EXTRA_IS_MOVING would read as "not moving" and stop sampling.
         if (locationJob?.isActive == true) {
-            runCatching {
+            try {
                 startForegroundService(
                     Intent(applicationContext, SamplingService::class.java)
                         .putExtra(EXTRA_IS_MOVING, true)
                 )
+            } catch (e: RuntimeException) {
+                // OS refused the restart (background-start limits); the
+                // watchdog reschedules instead.
             }
         }
         super.onTaskRemoved(rootIntent)
@@ -271,7 +274,11 @@ class SamplingService : Service() {
         fun onTransition(context: Context, isMoving: Boolean) {
             val i = Intent(context, SamplingService::class.java)
                 .putExtra(EXTRA_IS_MOVING, isMoving)
-            runCatching { context.startForegroundService(i) }
+            try {
+                context.startForegroundService(i)
+            } catch (e: RuntimeException) {
+                // Transition is best-effort; the running service keeps its mode.
+            }
         }
 
         /**

@@ -22,8 +22,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -170,10 +172,18 @@ private fun ChannelSlider(
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.width(20.dp),
         )
-        Slider(
+        val sliderState = rememberSliderState(
             value = value.toFloat(),
+            trackRange = 0f..255f,
+        )
+        // Presets and Reset change the channel from outside the slider; mirror
+        // that into the state so the thumb follows.
+        LaunchedEffect(value) {
+            if (sliderState.value != value.toFloat()) sliderState.value = value.toFloat()
+        }
+        Slider(
+            state = sliderState,
             onValueChange = { onValueChange(it.roundToInt()) },
-            valueRange = 0f..255f,
             colors = SliderDefaults.colors(
                 thumbColor = track,
                 activeTrackColor = track,
