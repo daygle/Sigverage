@@ -27,14 +27,12 @@ import com.sigverage.app.model.SignalReading
  * on API 30+; on older devices we conservatively report LTE.
  *
  * Deprecation: this is the one class in the app that deliberately talks to
- * platform APIs that have no replacement for a minSdk of 26 - the CDMA
- * `CellInfo` family (retired from Android 14 along with the networks),
- * `OVERRIDE_NETWORK_TYPE_NR_NSA_MMWAVE` (superseded on 34+, still the only
- * mmWave signal on 31-33) and the pre-28 `mcc`/`mnc` int getters. The
- * suppression is scoped to this adapter rather than sprinkled over each
- * expression; nothing else in the class hides a deprecation.
+ * platform APIs that have no replacement for a minSdk of 26 - the
+ * `OVERRIDE_NETWORK_TYPE_NR_NSA_MMWAVE` display override (superseded on 34+,
+ * still the only mmWave signal on 31-33) and the pre-28 `mcc`/`mnc` int
+ * getters. Each suppression is attached to the function that needs it rather
+ * than to the class, so nothing else in the adapter hides a deprecation.
  */
-@Suppress("DEPRECATION")
 class CellularScanner(private val context: Context) {
 
     private val telephonyManager: TelephonyManager by lazy {
@@ -191,7 +189,6 @@ class CellularScanner(private val context: Context) {
                 } else {
                     NetworkType.LTE
                 }
-            is android.telephony.CellInfoCdma -> NetworkType.CDMA
             else -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                     primary is android.telephony.CellInfoNr
@@ -228,6 +225,9 @@ class CellularScanner(private val context: Context) {
      *    reports `NETWORK_TYPE_NR`, the device is almost certainly on an NSA
      *    connection.
      */
+    // The mmWave override is deprecated on 34+ but is still the only mmWave
+    // signal the radio reports on 31-33, so it stays behind this guard.
+    @Suppress("DEPRECATION")
     private fun isNrNsa(dataType: Int): Boolean {
         // Heuristic 1: definitive override from the async callback.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -251,7 +251,6 @@ class CellularScanner(private val context: Context) {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && info is android.telephony.CellInfoNr -> info.cellSignalStrength
             info is android.telephony.CellInfoWcdma -> info.cellSignalStrength
             info is android.telephony.CellInfoGsm -> info.cellSignalStrength
-            info is android.telephony.CellInfoCdma -> info.cellSignalStrength
             else -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     tdscdmaStrength(info) ?: return null
@@ -268,6 +267,9 @@ class CellularScanner(private val context: Context) {
     private fun tdscdmaStrength(info: CellInfo): CellSignalStrength? =
         (info as? android.telephony.CellInfoTdscdma)?.cellSignalStrength
 
+    // The int mcc getter is deprecated in favour of mccString on 28+; this
+    // branch only runs below 28, where it is the only source.
+    @Suppress("DEPRECATION")
     private fun extractMcc(info: CellInfo): Int? = when {
         info is android.telephony.CellInfoLte -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -296,6 +298,8 @@ class CellularScanner(private val context: Context) {
         else -> null
     }
 
+    // Mirrors extractMcc: the int mnc getter is pre-28 only.
+    @Suppress("DEPRECATION")
     private fun extractMnc(info: CellInfo): Int? = when {
         info is android.telephony.CellInfoLte -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -330,7 +334,6 @@ class CellularScanner(private val context: Context) {
             (info.cellIdentity as? android.telephony.CellIdentityNr)?.nci
         info is android.telephony.CellInfoWcdma -> info.cellIdentity.cid.toLong()
         info is android.telephony.CellInfoGsm -> info.cellIdentity.cid.toLong()
-        info is android.telephony.CellInfoCdma -> info.cellIdentity.basestationId.toLong()
         else -> null
     }
 }

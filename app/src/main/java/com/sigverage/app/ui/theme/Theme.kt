@@ -43,7 +43,6 @@ private val Slate50 = Color(0xFFFAFAFC)
  *   3G (HSPA) → amber / yellow
  *   2G (GSM)  → orange
  *   EDGE      → deeper orange
- *   CDMA      → red
  *   Unknown   → neutral gray
  *
  * These are the **built-in defaults**. The user can override any network's
@@ -61,7 +60,6 @@ val NetworkColors: Map<NetworkType, Color> = mapOf(
     NetworkType.HSPA to SignalAmber,
     NetworkType.GSM to SignalOrange,
     NetworkType.EDGE to SignalOrangeDark,
-    NetworkType.CDMA to SignalRed,
     NetworkType.Unknown to Slate700,
 )
 

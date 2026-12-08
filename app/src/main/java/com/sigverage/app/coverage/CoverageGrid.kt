@@ -308,7 +308,7 @@ class CoverageGridOverlay(
         cellStats: CellStats,
     ) {
         // Build a list of NetworkType indices that are present and allowed.
-        // Max 8 entries (enum size), so a pre-allocated IntArray is fine.
+        // Max 7 entries (enum size), so a pre-allocated IntArray is fine.
         val entries = NetworkType.entries
         var count = 0
         var total = 0
@@ -477,8 +477,7 @@ class CoverageGridOverlay(
             Slot(NetworkType.HSPA, col = 3, row = 0),
             Slot(NetworkType.GSM, col = 0, row = 1),
             Slot(NetworkType.EDGE, col = 1, row = 1),
-            Slot(NetworkType.CDMA, col = 2, row = 1),
-            Slot(NetworkType.Unknown, col = 3, row = 1),
+            Slot(NetworkType.Unknown, col = 2, row = 1),
         )
     }
 }
