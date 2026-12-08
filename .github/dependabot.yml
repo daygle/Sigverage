@@ -11,27 +11,6 @@ updates:
     commit-message:
       prefix: "gradle"
       include: "scope"
-    groups:
-      # Keep the grouped security-update PR, but leave the Android Gradle
-      # Plugin's build-classpath jars out of the group. They are not declared in
-      # any build file (`./gradlew buildEnvironment` resolves them,
-      # `:app:dependencies --configuration debugRuntimeClasspath` does not), so
-      # Dependabot cannot locate them and the job dies with
-      # "dependency_not_found: Job dependencies not found in the dependency
-      # snapshot". `ignore` does not help: the job receives those entries as
-      # ignore-conditions and still fails while locating the dependencies.
-      gradle:
-        applies-to: security-updates
-        patterns:
-          - "*"
-        exclude-patterns:
-          - "com.google.guava:guava"
-          - "org.apache.commons:commons-lang3"
-          - "org.apache.httpcomponents:httpclient"
-          - "org.bitbucket.b_c:jose4j"
-          - "org.bouncycastle:bcpkix-jdk18on"
-          - "org.bouncycastle:bcprov-jdk18on"
-          - "org.jdom:jdom2"
 
   - package-ecosystem: "github-actions"
     directory: "/"
