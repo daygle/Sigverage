@@ -258,7 +258,6 @@
     <string name="perm_phone_state_label">Phone State</string>
     <string name="perm_phone_state_desc">Adds the carrier name and active data network type to each reading. Optional - signal strength and cell identity are recorded without it.</string>
     <string name="perm_status_granted">Granted</string>
-    <string name="perm_status_install_time">Auto-Granted</string>
     <string name="perm_action_grant">Grant</string>
     <string name="perm_action_open_settings">Open Settings</string>
 
