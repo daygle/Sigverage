@@ -242,7 +242,6 @@ private fun PermissionCard(
                 PermissionStatusBadge(
                     isGranted = isGranted,
                     isPermanentlyDenied = isPermanentlyDenied,
-                    isRuntime = item.runtime,
                 )
             }
 
@@ -294,7 +293,6 @@ private fun PermissionCard(
 private fun PermissionStatusBadge(
     isGranted: Boolean,
     isPermanentlyDenied: Boolean,
-    isRuntime: Boolean,
 ) {
     when {
         isGranted -> {
@@ -303,13 +301,6 @@ private fun PermissionStatusBadge(
                 contentDescription = stringResource(R.string.perm_status_granted),
                 modifier = Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.primary,
-            )
-        }
-        !isRuntime -> {
-            Text(
-                text = stringResource(R.string.perm_status_install_time),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline,
             )
         }
         isPermanentlyDenied -> {

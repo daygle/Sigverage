@@ -7,10 +7,11 @@ import com.sigverage.app.R
 /**
  * One logical permission item shown in the Settings → Permissions screen.
  *
- * `runtime = true` means the user must grant this via the runtime permission
- * dialog (or via app-settings if they've previously ticked "Don't ask again").
- * `runtime = false` is an install-time permission (always granted, listed
- * here only for transparency).
+ * Every entry is a runtime permission: `runtime` drives the Grant affordance
+ * and the permanently-denied detection, and the UI has a single display path
+ * (granted / permanently denied / not yet granted). A permission that the
+ * platform grants at install time would always read as granted and need no
+ * request, so it does not belong in this inventory.
  *
  * `required = true` means the app cannot function without this permission;
  * missing required permissions show a red banner above the list.
