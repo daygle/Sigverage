@@ -132,9 +132,10 @@ class CellularScanner(private val context: Context) {
             .filter { it.isRegistered }
             .maxByOrNull { signalDbmOf(it) ?: Int.MIN_VALUE }
 
-        // READ_PHONE_STATE is declared only up to API 27, so on newer devices
-        // these two reads can be refused. They are optional detail on top of the
-        // cell data above, so a refusal degrades the reading rather than losing it.
+        // READ_PHONE_STATE is optional (requested at runtime from onboarding and
+        // Settings → Permissions), so these two reads can be refused when it has
+        // not been granted. They are optional detail on top of the cell data
+        // above, so a refusal degrades the reading rather than losing it.
         val dataType: Int = try {
             telephonyManager.dataNetworkType
         } catch (e: SecurityException) {
