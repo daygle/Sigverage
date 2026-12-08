@@ -221,8 +221,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _events.trySend(message)
     }
 
+    /** Returns the number of rows imported, 0 for an empty file, -1 on failure. */
     suspend fun importCsv(uri: android.net.Uri): Int {
-        val readings = csvManager.importCsv(uri)
+        val readings = csvManager.importCsv(uri) ?: return -1
         if (readings.isEmpty()) return 0
         repo.addAll(readings)
         return readings.size

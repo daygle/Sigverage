@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -89,8 +90,13 @@ fun ListPanel(
         return
     }
 
-    val fmt = remember(timeFormat, dateFormat) {
-        getUiDateTimeFormatter(timeFormat, dateFormat)
+    val use24Hour = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
+    val fmt = remember(timeFormat, dateFormat, use24Hour) {
+        getUiDateTimeFormatter(
+            timeFormat = timeFormat,
+            dateFormat = dateFormat,
+            systemUses24Hour = use24Hour,
+        )
     }
 
     LazyColumn(
@@ -183,7 +189,7 @@ private fun ReadingCard(
                 }
 
                 Text(
-                    text = "%.5f, %.5f".format(r.latitude, r.longitude),
+                    text = String.format(Locale.US, "%.5f, %.5f", r.latitude, r.longitude),
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.outline,
@@ -266,8 +272,14 @@ fun DetailsSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    val fmt = remember(timeFormat, dateFormat) {
-        getUiDateTimeFormatter(timeFormat, dateFormat, includeSeconds = true)
+    val use24Hour = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
+    val fmt = remember(timeFormat, dateFormat, use24Hour) {
+        getUiDateTimeFormatter(
+            timeFormat = timeFormat,
+            dateFormat = dateFormat,
+            includeSeconds = true,
+            systemUses24Hour = use24Hour,
+        )
     }
 
     ModalBottomSheet(

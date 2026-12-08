@@ -35,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -165,14 +166,21 @@ fun MainScreen(
         snackbar.showSnackbar(msgStarted)
     }
 
+    // This observer is registered once and outlives recompositions, so it must
+    // read the latest values through State - a direct read would freeze the
+    // flags from the composition in which the effect first ran.
+    val autoRecordLatest by rememberUpdatedState(settingsUi.autoRecordEnabled)
+    val onboardingDoneLatest by rememberUpdatedState(settingsUi.onboardingCompleted)
+    val isSamplingLatest by rememberUpdatedState(ui.isSampling)
+
     @Suppress("DEPRECATION")
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
-            if (!settingsUi.autoRecordEnabled || !settingsUi.onboardingCompleted) return@LifecycleEventObserver
+            if (!autoRecordLatest || !onboardingDoneLatest) return@LifecycleEventObserver
             if (mainViewModel.missingSamplingPermissions(ctx).isNotEmpty()) return@LifecycleEventObserver
-            if (ui.isSampling) return@LifecycleEventObserver
+            if (isSamplingLatest) return@LifecycleEventObserver
             mainViewModel.setSampling(true)
             SamplingService.start(ctx)
         }

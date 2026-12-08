@@ -1,11 +1,11 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.5.0"
-# KSP 2.3.x supports Kotlin 2.4.x. KSP2 versioning tracks the Kotlin
-# compiler directly (no "-x.y.z" suffix); KSP1 does not support 2.3+.
+# KSP 2.x is the KSP2 implementation and carries no "-x.y.z" Kotlin suffix;
+# KSP1 does not support Kotlin 2.3+.
 ksp = "2.3.15"
 coreKtx = "1.19.1"
-lifecycle = "2.11.0"
+lifecycle = "2.11.1"
 activityCompose = "1.13.0"
 composeBom = "2026.12.00"
 coroutines = "1.11.0"
@@ -22,7 +22,6 @@ androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = 
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycle" }
-androidx-lifecycle-service = { group = "androidx.lifecycle", name = "lifecycle-service", version.ref = "lifecycle" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 

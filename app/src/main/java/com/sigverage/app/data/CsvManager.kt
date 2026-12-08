@@ -8,7 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedWriter
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /**
@@ -16,98 +15,104 @@ import java.util.Locale
  *
  * Implements RFC-4180 quoting and provides protection against spreadsheet
  * formula injection by guarding specific leading characters in text fields.
+ *
+ * Timestamps are written as epoch milliseconds so an export can always be
+ * imported again, on any device and in any locale. Files written by 1.0.1 used
+ * a `yyyy-MM-dd HH:mm:ss` string instead, so that legacy form is still accepted
+ * on import.
  */
 class CsvManager(private val context: Context) {
 
     /**
-     * Read readings from a CSV file at [source]. Returns the list of parsed
-     * readings, or an empty list if none found or on error.
+     * Read readings from the CSV at [source].
+     *
+     * Returns `null` when the file could not be opened or read (so the caller
+     * can report a failure), and an empty list when it was readable but held no
+     * valid rows. Rows with an unparseable timestamp or out-of-range
+     * coordinates are skipped.
      */
-    suspend fun importCsv(source: Uri): List<SignalReading> = withContext(Dispatchers.IO) {
+    suspend fun importCsv(source: Uri): List<SignalReading>? = withContext(Dispatchers.IO) {
         runCatching {
             val stream = context.contentResolver.openInputStream(source)
-                ?: return@runCatching emptyList<SignalReading>()
+                ?: return@runCatching null
             val readings = mutableListOf<SignalReading>()
             stream.use { input ->
                 input.bufferedReader().use { reader ->
-                    // Skip header row.
-                    reader.readLine()
-                    var line: String?
-                    while (reader.readLine().also { line = it } != null) {
-                        val r = parseImportLine(line!!) ?: continue
-                        readings += r
+                    reader.readLine() // Header row.
+                    var line = reader.readLine()
+                    while (line != null) {
+                        parseImportLine(line)?.let(readings::add)
+                        line = reader.readLine()
                     }
                 }
             }
             readings
-        }.getOrDefault(emptyList())
+        }.getOrNull()
     }
 
     /**
      * Write [data] to a CSV file at [destination]. Returns the number of rows
-     * written or -1 on failure.
+     * written (0 for an empty list, leaving a header-only file) or -1 on
+     * failure.
      */
-    suspend fun exportCsv(destination: Uri, data: List<SignalReading>): Int = withContext(Dispatchers.IO) {
-        runCatching {
-            if (data.isEmpty()) return@runCatching 0
-            val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-            val stream = context.contentResolver.openOutputStream(destination)
-                ?: return@runCatching 0
-            stream.use { out ->
-                out.bufferedWriter().use { writer ->
-                    writer.append(
-                        "timestamp,latitude,longitude,accuracy_m,provider," +
-                                "network_type,signal_dbm,rsrp_dbm,rsrq_db,snr_db," +
-                                "mcc,mnc,cell_id,operator\n"
-                    )
-                    for (r in data) writeRow(writer, r, sdf)
+    suspend fun exportCsv(destination: Uri, data: List<SignalReading>): Int =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val stream = context.contentResolver.openOutputStream(destination)
+                    ?: return@runCatching -1
+                stream.use { out ->
+                    out.bufferedWriter().use { writer ->
+                        writer.append(HEADER).append('\n')
+                        for (r in data) writeRow(writer, r)
+                    }
                 }
-            }
-            data.size
-        }.getOrDefault(-1)
-    }
+                data.size
+            }.getOrDefault(-1)
+        }
 
     private fun parseImportLine(line: String): SignalReading? {
+        if (line.isBlank()) return null
         val fields = splitCsvLine(line) ?: return null
-        if (fields.size < 14) return null
+        if (fields.size < FIELD_COUNT) return null
 
-        val timestamp = fields[0].toLongOrNull() ?: return null
-        val latitude = fields[1].toDoubleOrNull() ?: return null
-        val longitude = fields[2].toDoubleOrNull() ?: return null
-        val accuracy = fields[3].toFloatOrNull() ?: return null
-        val provider = fields[4]
+        val timestamp = parseTimestamp(fields[0]) ?: return null
+        val latitude = fields[1].toDoubleOrNull()?.takeIf { it in -90.0..90.0 } ?: return null
+        val longitude = fields[2].toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: return null
+        val accuracy = fields[3].toFloatOrNull()
+            ?.takeIf { it.isFinite() && it >= 0f }
+            ?: return null
         val networkType = runCatching {
             NetworkType.valueOf(fields[5])
         }.getOrDefault(NetworkType.Unknown)
-        val signalDbm = fields[6].toIntOrNull()
-        val rsrpDbm = fields[7].toIntOrNull()
-        val rsrqDb = fields[8].toIntOrNull()
-        val snrDb = fields[9].toIntOrNull()
-        val mcc = fields[10].toIntOrNull()
-        val mnc = fields[11].toIntOrNull()
-        val cellId = fields[12].toLongOrNull()
-        val operator = fields[13].let { raw ->
-            if (raw.isBlank()) null
-            else if (raw.startsWith("'")) raw.drop(1).trim().ifBlank { null }
-            else raw.trim().ifBlank { null }
-        }
 
         return SignalReading(
             timestamp = timestamp,
             latitude = latitude,
             longitude = longitude,
             accuracyMeters = accuracy,
-            provider = provider,
+            provider = fields[4],
             networkType = networkType,
-            signalDbm = signalDbm,
-            rsrpDbm = rsrpDbm,
-            rsrqDb = rsrqDb,
-            snrDb = snrDb,
-            mcc = mcc,
-            mnc = mnc,
-            cellId = cellId,
-            operatorName = operator,
+            signalDbm = fields[6].toIntOrNull(),
+            rsrpDbm = fields[7].toIntOrNull(),
+            rsrqDb = fields[8].toIntOrNull(),
+            snrDb = fields[9].toIntOrNull(),
+            mcc = fields[10].toIntOrNull(),
+            mnc = fields[11].toIntOrNull(),
+            cellId = fields[12].toLongOrNull(),
+            operatorName = fields[13].let { raw ->
+                val unquoted = if (raw.startsWith("'")) raw.drop(1) else raw
+                unquoted.trim().ifBlank { null }
+            },
         )
+    }
+
+    /** Epoch milliseconds, falling back to the legacy formatted timestamp. */
+    private fun parseTimestamp(raw: String): Long? {
+        val text = raw.trim()
+        text.toLongOrNull()?.let { return it }
+        return runCatching {
+            SimpleDateFormat(LEGACY_TIMESTAMP_PATTERN, Locale.US).parse(text)?.time
+        }.getOrNull()
     }
 
     private fun splitCsvLine(line: String): List<String>? {
@@ -147,16 +152,12 @@ class CsvManager(private val context: Context) {
         return result
     }
 
-    private fun writeRow(
-        writer: BufferedWriter,
-        r: SignalReading,
-        sdf: SimpleDateFormat
-    ) {
-        writer.append(sdf.format(Date(r.timestamp))).append(',')
+    private fun writeRow(writer: BufferedWriter, r: SignalReading) {
+        writer.append(r.timestamp.toString()).append(',')
         writer.append(r.latitude.toString()).append(',')
         writer.append(r.longitude.toString()).append(',')
         writer.append(r.accuracyMeters.toString()).append(',')
-        writer.append(r.provider).append(',')
+        writer.append(csvEscape(r.provider)).append(',')
         writer.append(r.networkType.name).append(',')
         writer.append(r.signalDbm?.toString().orEmpty()).append(',')
         writer.append(r.rsrpDbm?.toString().orEmpty()).append(',')
@@ -177,6 +178,18 @@ class CsvManager(private val context: Context) {
     }
 
     companion object {
+        /** `timestamp_ms` holds epoch milliseconds. */
+        private const val HEADER =
+            "timestamp_ms,latitude,longitude,accuracy_m,provider," +
+                "network_type,signal_dbm,rsrp_dbm,rsrq_db,snr_db," +
+                "mcc,mnc,cell_id,operator"
+
+        /** Columns every row must have; matches [HEADER]. */
+        private const val FIELD_COUNT = 14
+
+        /** Timestamp format written by 1.0.1, still accepted on import. */
+        private const val LEGACY_TIMESTAMP_PATTERN = "yyyy-MM-dd HH:mm:ss"
+
         private const val FORMULA_TRIGGERS = "=+-@\t\r"
     }
 }

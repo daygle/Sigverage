@@ -69,15 +69,23 @@ private data class PermissionsSnapshot(
         get() = PERMISSIONS_INVENTORY.filter { it.required }.all { grants[it.permission] == true }
 }
 
-private fun takeSnapshot(context: Context, activity: Activity?): PermissionsSnapshot {
+private fun takeSnapshot(
+    context: Context,
+    activity: Activity?,
+    requested: Set<String>,
+): PermissionsSnapshot {
     val grants = PERMISSIONS_INVENTORY.associate { item ->
         item.permission to (ContextCompat.checkSelfPermission(
             context, item.permission
         ) == PackageManager.PERMISSION_GRANTED)
     }
+    // "No rationale needed" is also true for a permission that was never
+    // asked for, so only permissions requested from this screen can be
+    // classified as permanently denied.
     val permanently = PERMISSIONS_INVENTORY
         .filter { item ->
-            item.runtime && grants[item.permission] == false && activity != null &&
+            item.runtime && grants[item.permission] == false &&
+                item.permission in requested && activity != null &&
                 !ActivityCompat.shouldShowRequestPermissionRationale(activity, item.permission)
         }
         .map { it.permission }.toSet()
@@ -98,12 +106,15 @@ fun PermissionsSection(modifier: Modifier = Modifier) {
     @Suppress("DEPRECATION")
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var snapshot by remember { mutableStateOf(takeSnapshot(context, activity)) }
+    // Permissions requested since this screen opened, so an unseen permission
+    // is not mislabelled as permanently denied.
+    var requested by remember { mutableStateOf(emptySet<String>()) }
+    var snapshot by remember { mutableStateOf(takeSnapshot(context, activity, emptySet())) }
 
     DisposableEffect(lifecycleOwner, activity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                snapshot = takeSnapshot(context, activity)
+                snapshot = takeSnapshot(context, activity, requested)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -115,7 +126,7 @@ fun PermissionsSection(modifier: Modifier = Modifier) {
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) { _ ->
-        snapshot = takeSnapshot(context, activity)
+        snapshot = takeSnapshot(context, activity, requested)
     }
 
     Column(
@@ -133,7 +144,10 @@ fun PermissionsSection(modifier: Modifier = Modifier) {
                 item = item,
                 isGranted = snapshot.grants[item.permission] == true,
                 isPermanentlyDenied = item.permission in snapshot.permanentlyDenied,
-                onRequest = { launcher.launch(arrayOf(item.permission)) },
+                onRequest = {
+                    requested = requested + item.permission
+                    launcher.launch(arrayOf(item.permission))
+                },
                 onOpenSettings = { openAppSettings(context) },
             )
         }

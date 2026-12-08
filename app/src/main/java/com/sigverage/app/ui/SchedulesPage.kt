@@ -1,6 +1,5 @@
 package com.sigverage.app.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -273,7 +272,8 @@ private fun formatDays(days: Set<Int>): String {
         stringResource(R.string.schedule_day_sat),
         stringResource(R.string.schedule_day_sun),
     )
-    return days.sorted().joinToString(", ") { dayNames[it - 1] }
+    // getOrNull keeps a corrupt/out-of-range stored day from crashing the list.
+    return days.sorted().mapNotNull { dayNames.getOrNull(it - 1) }.joinToString(", ")
 }
 
 private fun formatTimeRange(startH: Int, startM: Int, endH: Int, endM: Int): String {

@@ -98,6 +98,7 @@ class CellularScanner(private val context: Context) {
         latitude: Double,
         longitude: Double,
         accuracyMeters: Float,
+        timestamp: Long = System.currentTimeMillis(),
     ): SignalReading {
         val infos: List<CellInfo> = runCatching {
             telephonyManager.allCellInfo.orEmpty()
@@ -122,7 +123,7 @@ class CellularScanner(private val context: Context) {
         val rssnr = (primary as? android.telephony.CellInfoLte)?.cellSignalStrength?.rssnr?.takeIf { it != Int.MAX_VALUE }
 
         return SignalReading(
-            timestamp = System.currentTimeMillis(),
+            timestamp = timestamp,
             latitude = latitude,
             longitude = longitude,
             accuracyMeters = accuracyMeters,
