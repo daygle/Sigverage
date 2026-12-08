@@ -9,6 +9,11 @@ import androidx.room3.PrimaryKey
  * Cellular technology classification surfaced to the UI.
  * NR_NSA is "5G Non-Standalone" - LTE master + NR secondary, reported as LTE by
  * the radio unless we read TelephonyDisplayInfo's override.
+ *
+ * CDMA used to be a member; it was dropped because legacy CDMA networks are
+ * shut down and the platform retired `CellInfoCdma` (deprecated in API 36,
+ * "legacy CDMA is unsupported"), so no reading could be classified as CDMA.
+ * Persisted or exported rows that still name it decode as [Unknown].
  */
 enum class NetworkType(val label: String, val shortLabel: String) {
     FiveG("5G NR", "5G"),
@@ -17,7 +22,6 @@ enum class NetworkType(val label: String, val shortLabel: String) {
     HSPA("3G", "3G"),
     GSM("GPRS (2G)", "2G"),
     EDGE("EDGE (2.5G)", "E"),
-    CDMA("CDMA", "1X"),
     Unknown("No Service", "None")
 }
 
