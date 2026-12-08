@@ -20,7 +20,8 @@ import kotlinx.coroutines.launch
  * The watchdog fires from an [AlarmManager] exact alarm every
  * [WATCHDOG_INTERVAL_MS] (15 minutes). On each tick it checks the persisted
  * [PreferencesStore.recordingShouldBeRunning] flag and, if true, calls
- * [SamplingService.start] to bring the foreground service back.
+ * [SamplingService.start] with `recovery = true` to bring the foreground
+ * service back.
  *
  * The alarm is registered in [SamplingService.start] and cancelled in
  * [SamplingService.stop], so it only runs while the user explicitly wants
@@ -37,7 +38,7 @@ class WatchdogReceiver : BroadcastReceiver() {
             try {
                 val prefs = PreferencesStore(context)
                 if (prefs.recordingShouldBeRunning) {
-                    SamplingService.start(context)
+                    SamplingService.start(context, recovery = true)
                 }
                 // Re-register the next watchdog tick only if recording should
                 // still be running. If the user stopped recording between ticks

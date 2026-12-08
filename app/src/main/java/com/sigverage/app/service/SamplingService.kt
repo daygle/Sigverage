@@ -274,7 +274,13 @@ class SamplingService : Service() {
             runCatching { context.startForegroundService(i) }
         }
 
-        fun start(context: Context) {
+        /**
+         * @param recovery true when the caller is the watchdog retrying after the
+         * service was killed. A recovery attempt leaves the persisted intent alone:
+         * the watchdog only reschedules itself while that flag is set, so clearing
+         * it here would end recovery for good after a single refused start.
+         */
+        fun start(context: Context, recovery: Boolean = false) {
             val prefs = PreferencesStore(context)
             prefs.recordingShouldBeRunning = true
             WatchdogReceiver.scheduleNext(context)
@@ -283,8 +289,9 @@ class SamplingService : Service() {
             runCatching { context.startForegroundService(i) }
                 .onFailure {
                     // Background FGS starts can be refused (Android 12+). Don't
-                    // leave the persisted flag claiming recording is running.
-                    prefs.recordingShouldBeRunning = false
+                    // leave the persisted flag claiming recording is running,
+                    // unless this was a watchdog retry, which must stay armed.
+                    if (!recovery) prefs.recordingShouldBeRunning = false
                 }
         }
 
