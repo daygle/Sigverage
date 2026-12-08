@@ -94,13 +94,17 @@ val PERMISSIONS_INVENTORY: List<PermissionItem> = buildList {
             )
         )
     }
+    // READ_PHONE_STATE is optional detail: the carrier name and data network
+    // type behind the network label. It is a runtime permission on every
+    // supported API level (dangerous since API 23), so it is requested like
+    // the others instead of being advertised as install-time.
     add(
         PermissionItem(
             key = "read_phone_state",
             labelRes = R.string.perm_phone_state_label,
             descriptionRes = R.string.perm_phone_state_desc,
             permission = Manifest.permission.READ_PHONE_STATE,
-            runtime = false,
+            runtime = true,
             required = false,
         )
     )

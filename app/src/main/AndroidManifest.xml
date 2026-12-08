@@ -8,11 +8,12 @@
     <!-- Background location needed for sampling when screen is off -->
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
-    <!-- Cellular info (MCC/MNC/cell identity on API 24-27 needed READ_PHONE_STATE;
-         on API 28+ we rely on location access only) -->
-    <uses-permission
-        android:name="android.permission.READ_PHONE_STATE"
-        android:maxSdkVersion="27" />
+    <!-- Cellular info: carrier name and active data network type, used to label
+         readings (including 5G NSA). Optional and requested at runtime from
+         onboarding and Settings → Permissions; cell identity and signal
+         strength come from location access, so a denial only degrades the
+         reading rather than losing it. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
     <!-- osmdroid tile downloads -->
     <uses-permission android:name="android.permission.INTERNET" />

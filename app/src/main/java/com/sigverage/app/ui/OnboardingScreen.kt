@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -48,21 +49,27 @@ import com.sigverage.app.R
 /**
  * First-launch onboarding screen.
  *
- * Renders a six-step carousel that walks the user through granting the
+ * Renders a seven-step carousel that walks the user through granting the
  * runtime permissions the app actually needs to record readings:
  *
  *   1. **Welcome** - explains the value of the app and what data it captures.
  *   2. **Location** - `ACCESS_FINE_LOCATION` + `ACCESS_COARSE_LOCATION`
  *      requested together (one system dialog).
- *   3. **Notifications** - `POST_NOTIFICATIONS`, only on Android 13+;
+ *   3. **Phone State** - `READ_PHONE_STATE`, a runtime permission on every
+ *      supported API level. Optional: it unlocks the carrier name and the
+ *      active data network type (used for network labels and 5G NSA
+ *      detection), while signal strength and cell identity come from location
+ *      access. Requested here so those fields work on modern devices too; a
+ *      denial only advances the carousel.
+ *   4. **Notifications** - `POST_NOTIFICATIONS`, only on Android 13+;
  *      skipped on older devices.
- *   4. **Activity Recognition** - `ACTIVITY_RECOGNITION`, only on Android 10+
+ *   5. **Activity Recognition** - `ACTIVITY_RECOGNITION`, only on Android 10+
  *      (API 29, where it became a runtime permission); skipped on older
  *      devices. Powers movement-based sampling, so it's requested up-front
  *      rather than left buried in Settings. It's optional: denying it does
  *      not block recording (the service degrades to continuous sampling), so
  *      a denial here does NOT flip the Done copy to the partial-setup nudge.
- *   5. **Background Location** - `ACCESS_BACKGROUND_LOCATION`, only on Android
+ *   6. **Background Location** - `ACCESS_BACKGROUND_LOCATION`, only on Android
  *      10+ (API 29); skipped on older devices, where foreground location
  *      already covers the background case. Android UX guidance requires
  *      foreground location to be granted first, so this step follows the
@@ -74,7 +81,7 @@ import com.sigverage.app.R
  *      in-app grant dialog, a deep-link to system Settings ("Allow all the
  *      time"). Optional - a **Not now** action skips straight to Done, and no
  *      path flips the partial-setup copy.
- *   6. **Done** - confirmation screen with a button to enter the main app.
+ *   7. **Done** - confirmation screen with a button to enter the main app.
  *      When the user has denied location or notifications the Done body is
  *      swapped for a "you can finish from Settings → Permissions" nudge so
  *      they aren't quietly left without recording capability.
@@ -124,6 +131,14 @@ fun OnboardingScreen(
     // continuous recording when it's missing - so a denial here does not
     // flip `anyDenied`; we simply advance to the Done page either way.
     val activityLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        step = step.next()
+    }
+
+    // READ_PHONE_STATE is optional detail (carrier name, data network type).
+    // A denial just advances - the Permissions screen can request it later.
+    val phoneStateLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { _ ->
         step = step.next()
@@ -180,6 +195,15 @@ fun OnboardingScreen(
                         )
                     )
                 },
+            )
+            OnboardingStep.PhoneState -> OnboardingPage(
+                icon = Icons.Filled.PhoneAndroid,
+                title = stringResource(R.string.onboarding_phone_state_title),
+                body = stringResource(R.string.onboarding_phone_state_body),
+                cta = stringResource(R.string.onboarding_phone_state_grant),
+                // READ_PHONE_STATE is dangerous (runtime) on every API level we
+                // support, so this prompt is valid from minSdk up.
+                onContinue = { phoneStateLauncher.launch(Manifest.permission.READ_PHONE_STATE) },
             )
             OnboardingStep.Notifications -> OnboardingPage(
                 icon = Icons.Filled.NotificationsActive,
@@ -317,6 +341,7 @@ private fun BackgroundLocationDialog(
 private enum class OnboardingStep {
     Welcome,
     Location,
+    PhoneState,
     Notifications,
     ActivityRecognition,
     BackgroundLocation,
@@ -325,7 +350,8 @@ private enum class OnboardingStep {
 
     fun next(): OnboardingStep = when (this) {
         Welcome -> Location
-        Location -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Location -> PhoneState
+        PhoneState -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Notifications
         } else {
             afterNotifications()
