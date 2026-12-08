@@ -17,8 +17,8 @@ import java.util.Calendar
  *
  * Exactly one of them is pending at a time: while no window is open the next
  * START is armed; once that fires, [ScheduleReceiver] re-evaluates the
- * schedule, sees the window is open, and arms the matching STOP. Windows whose
- * end is at or before their start (overnight) end on the following day.
+ * schedule, sees the window is open, and arms the matching STOP. The window
+ * arithmetic itself lives in [ScheduleWindow].
  *
  * An alarm's identity is `(request code, intent action)`, so cancelling has to
  * rebuild exactly the intent that was armed - an intent without the action
@@ -108,13 +108,13 @@ object ScheduleManager {
     private fun registerNextAlarm(context: Context, schedule: RecordingSchedule) {
         val now = Calendar.getInstance()
 
-        val activeEnd = activeWindowEnd(schedule, now)
+        val activeEnd = ScheduleWindow.activeEnd(schedule, now)
         if (activeEnd != null) {
             setAlarm(context, schedule.id, ACTION_SCHEDULE_STOP, activeEnd)
             return
         }
 
-        val nextStart = nextStart(schedule, now) ?: return
+        val nextStart = ScheduleWindow.nextStart(schedule, now) ?: return
         setAlarm(context, schedule.id, ACTION_SCHEDULE_START, nextStart)
     }
 
@@ -142,58 +142,6 @@ object ScheduleManager {
     }
 
     /**
-     * End of the window that contains [now], or null when no window is open.
-     * Looks back up to a week so an overnight window that started yesterday is
-     * still recognised.
-     */
-    private fun activeWindowEnd(schedule: RecordingSchedule, now: Calendar): Calendar? {
-        val crossesMidnight = minutesOfDay(schedule.endHour, schedule.endMinute) <=
-            minutesOfDay(schedule.startHour, schedule.startMinute)
-
-        for (offset in 0 downTo -7) {
-            val start = dayAt(now, offset, schedule.startHour, schedule.startMinute)
-            // Only the most recent start at or before `now` can own it; later
-            // occurrences are in the future and belong to the next window.
-            if (start.after(now)) continue
-            if (isoDayOf(start) !in schedule.daysOfWeek) continue
-            val end = dayAt(
-                now,
-                offset + if (crossesMidnight) 1 else 0,
-                schedule.endHour,
-                schedule.endMinute,
-            )
-            return if (end.after(now)) end else null
-        }
-        return null
-    }
-
-    /**
-     * First start strictly after [now] that falls on one of the schedule's
-     * days, or null when [RecordingSchedule.daysOfWeek] is empty.
-     */
-    private fun nextStart(schedule: RecordingSchedule, now: Calendar): Calendar? {
-        for (offset in 0..7) {
-            val candidate = dayAt(now, offset, schedule.startHour, schedule.startMinute)
-            if (isoDayOf(candidate) in schedule.daysOfWeek && candidate.after(now)) {
-                return candidate
-            }
-        }
-        return null
-    }
-
-    /** [now] shifted by [dayOffset] days, set to [hour]:[minute]:00.000. */
-    private fun dayAt(now: Calendar, dayOffset: Int, hour: Int, minute: Int): Calendar =
-        (now.clone() as Calendar).apply {
-            add(Calendar.DAY_OF_YEAR, dayOffset)
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-
-    private fun minutesOfDay(hour: Int, minute: Int): Int = hour * 60 + minute
-
-    /**
      * Stable request code derived from schedule id. Even codes are start
      * alarms, odd codes are stop alarms, so a start and a stop for the same
      * schedule can never collide.
@@ -204,22 +152,4 @@ object ScheduleManager {
 
     /** Highest schedule id reached by the [cancelAll] sweep. */
     private const val SWEEP_MAX_SCHEDULE_ID = 200L
-
-    /**
-     * Convert [Calendar.DAY_OF_WEEK] (1=Sun, 7=Sat) to ISO-8601
-     * (1=Mon, 7=Sun).
-     */
-    private fun isoDayOf(calendar: Calendar): Int =
-        calendar.get(Calendar.DAY_OF_WEEK).toIsoDay()
-
-    private fun Int.toIsoDay(): Int = when (this) {
-        Calendar.MONDAY -> 1
-        Calendar.TUESDAY -> 2
-        Calendar.WEDNESDAY -> 3
-        Calendar.THURSDAY -> 4
-        Calendar.FRIDAY -> 5
-        Calendar.SATURDAY -> 6
-        Calendar.SUNDAY -> 7
-        else -> this
-    }
 }
