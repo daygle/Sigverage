@@ -24,9 +24,9 @@ data class PermissionItem(
 )
 
 /**
- * Single source of truth for both the manifest declaration and the
- * per-row UI display in the Settings screen. Adding/removing a permission
- * here updates both at once (the manifest is hand-maintained alongside).
+ * The single source of truth for the Settings → Permissions rows. The
+ * manifest is maintained alongside it, so adding or removing a permission
+ * means editing both.
  *
  * Permissions that only exist from a given API level are added only on
  * devices that have them: listing `POST_NOTIFICATIONS` on Android 12, or
