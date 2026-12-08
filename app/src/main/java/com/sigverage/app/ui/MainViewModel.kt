@@ -92,6 +92,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 latitude = fix.latitude,
                 longitude = fix.longitude,
                 accuracyMeters = fix.accuracyMeters,
+                timestamp = fix.timestamp,
             )
             repo.add(reading)
             _ui.value = _ui.value.copy(lastFix = fix, latestReading = reading)

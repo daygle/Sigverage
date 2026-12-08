@@ -11,13 +11,18 @@ import java.util.Calendar
 /**
  * Manages [AlarmManager] alarms for recording schedules.
  *
- * Each enabled schedule produces two alarms per cycle:
+ * Each enabled schedule produces two kinds of alarm:
  *  - [ACTION_SCHEDULE_START] at the scheduled start time
  *  - [ACTION_SCHEDULE_STOP] at the scheduled end time
  *
- * After each alarm fires, [ScheduleReceiver] re-evaluates all active
- * schedules and re-registers the next pair of alarms, creating a
- * self-sustaining cycle.
+ * Exactly one of them is pending at a time: while no window is open the next
+ * START is armed; once that fires, [ScheduleReceiver] re-evaluates the
+ * schedule, sees the window is open, and arms the matching STOP. The window
+ * arithmetic itself lives in [ScheduleWindow].
+ *
+ * An alarm's identity is `(request code, intent action)`, so cancelling has to
+ * rebuild exactly the intent that was armed - an intent without the action
+ * never matches and the alarm survives.
  */
 object ScheduleManager {
 
@@ -49,152 +54,102 @@ object ScheduleManager {
         }
     }
 
-    /** Cancel all pending schedule alarms. */
+    /**
+     * Cancel all pending schedule alarms.
+     *
+     * Sweeps the request-code space used by [scheduleRequestCode] with both
+     * actions, which covers schedules deleted or disabled while no list of them
+     * was at hand. Ids beyond [SWEEP_MAX_SCHEDULE_ID] are cancelled
+     * individually by [cancelOne].
+     */
     fun cancelAll(context: Context) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        // We cancel a wide range of request codes to cover all possible alarms.
-        for (requestCode in 0 until MAX_SCHEDULES) {
-            val intent = Intent(context, ScheduleReceiver::class.java)
-            val pi = PendingIntent.getBroadcast(
-                context, requestCode, intent,
-                PendingIntentFlags.noCreateImmutable(),
-            )
-            if (pi != null) am.cancel(pi)
+        for (id in 1L..SWEEP_MAX_SCHEDULE_ID) {
+            cancelPending(am, context, id, ACTION_SCHEDULE_START)
+            cancelPending(am, context, id, ACTION_SCHEDULE_STOP)
         }
     }
 
     /** Cancel all pending alarms for one schedule. */
     fun cancelOne(context: Context, schedule: RecordingSchedule) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val startCode = scheduleRequestCode(schedule.id, isStart = true)
-        val stopCode = scheduleRequestCode(schedule.id, isStart = false)
-
-        val startIntent = Intent(context, ScheduleReceiver::class.java).apply {
-            action = ACTION_SCHEDULE_START
-            putExtra(EXTRA_SCHEDULE_ID, schedule.id)
-        }
-        val stopIntent = Intent(context, ScheduleReceiver::class.java).apply {
-            action = ACTION_SCHEDULE_STOP
-            putExtra(EXTRA_SCHEDULE_ID, schedule.id)
-        }
-        PendingIntent.getBroadcast(
-            context, startCode, startIntent,
-            PendingIntentFlags.noCreateImmutable()
-        )?.let { am.cancel(it) }
-
-        PendingIntent.getBroadcast(
-            context, stopCode, stopIntent,
-            PendingIntentFlags.noCreateImmutable()
-        )?.let { am.cancel(it) }
+        cancelPending(am, context, schedule.id, ACTION_SCHEDULE_START)
+        cancelPending(am, context, schedule.id, ACTION_SCHEDULE_STOP)
     }
 
     // ---- internal ----
 
+    private fun cancelPending(
+        am: AlarmManager,
+        context: Context,
+        scheduleId: Long,
+        action: String,
+    ) {
+        val existing: PendingIntent? = PendingIntent.getBroadcast(
+            context,
+            scheduleRequestCode(scheduleId, isStart = action == ACTION_SCHEDULE_START),
+            alarmIntent(context, scheduleId, action),
+            PendingIntentFlags.noCreateImmutable(),
+        )
+        if (existing != null) am.cancel(existing)
+    }
+
+    private fun alarmIntent(context: Context, scheduleId: Long, action: String): Intent =
+        Intent(context, ScheduleReceiver::class.java).apply {
+            this.action = action
+            putExtra(EXTRA_SCHEDULE_ID, scheduleId)
+        }
+
     /**
-     * Find the next occurrence of the schedule's start time and register it.
-     * If the schedule is currently active (we are between start and end),
-     * register the stop alarm instead.
+     * Arm the alarm that is due next for [schedule]: the STOP if a window is
+     * currently open, otherwise the next START. Does nothing when the schedule
+     * has no days selected.
      */
     private fun registerNextAlarm(context: Context, schedule: RecordingSchedule) {
-        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val now = Calendar.getInstance()
 
-        val startCal = nextOccurrence(schedule, schedule.startHour, schedule.startMinute, now)
-        val endCal = nextOccurrence(schedule, schedule.endHour, schedule.endMinute, now)
-
-        val isActive = now in (startCal..endCal)
-        val targetCal: Calendar
-        val action: String
-        val requestCode: Int
-
-        if (isActive) {
-            // Currently running - schedule the stop alarm.
-            targetCal = endCal
-            action = ACTION_SCHEDULE_STOP
-            requestCode = scheduleRequestCode(schedule.id, isStart = false)
-        } else {
-            // Not running - schedule the start alarm.
-            targetCal = startCal
-            action = ACTION_SCHEDULE_START
-            requestCode = scheduleRequestCode(schedule.id, isStart = true)
+        val activeEnd = ScheduleWindow.activeEnd(schedule, now)
+        if (activeEnd != null) {
+            setAlarm(context, schedule.id, ACTION_SCHEDULE_STOP, activeEnd)
+            return
         }
 
-        val intent = Intent(context, ScheduleReceiver::class.java).apply {
-            this.action = action
-            putExtra(EXTRA_SCHEDULE_ID, schedule.id)
-        }
+        val nextStart = ScheduleWindow.nextStart(schedule, now) ?: return
+        setAlarm(context, schedule.id, ACTION_SCHEDULE_START, nextStart)
+    }
+
+    private fun setAlarm(
+        context: Context,
+        scheduleId: Long,
+        action: String,
+        triggerAt: Calendar,
+    ) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = PendingIntent.getBroadcast(
-            context, requestCode, intent,
-            PendingIntentFlags.updateCurrentImmutable()
+            context,
+            scheduleRequestCode(scheduleId, isStart = action == ACTION_SCHEDULE_START),
+            alarmIntent(context, scheduleId, action),
+            PendingIntentFlags.updateCurrentImmutable(),
         )
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (am.canScheduleExactAlarms()) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetCal.timeInMillis, pi)
-            } else {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetCal.timeInMillis, pi)
-            }
+        val triggerAtMillis = triggerAt.timeInMillis
+        // Without the exact-alarm grant only an inexact alarm is allowed; the
+        // schedule still fires, just possibly a little late.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
         } else {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetCal.timeInMillis, pi)
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
         }
     }
 
     /**
-     * Compute the next [Calendar] at which [hour]:[minute] falls on one
-     * of the schedule's [RecordingSchedule.daysOfWeek], starting from [now].
-     */
-    private fun nextOccurrence(
-        schedule: RecordingSchedule,
-        hour: Int,
-        minute: Int,
-        now: Calendar,
-    ): Calendar {
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-
-        // Try up to 8 days ahead (covers every day of the week + 1).
-        for (offset in 0..7) {
-            val candidate = (cal.clone() as Calendar).apply {
-                add(Calendar.DAY_OF_YEAR, offset)
-            }
-            val isoDay = candidate[Calendar.DAY_OF_WEEK].toIsoDay()
-            if (isoDay in schedule.daysOfWeek && candidate.after(now)) {
-                return candidate
-            }
-        }
-
-        // Fallback: next day at the requested time.
-        return (cal.clone() as Calendar).apply {
-            add(Calendar.DAY_OF_YEAR, 1)
-        }
-    }
-
-    /**
-     * Stable request code derived from schedule id. Even ids map to start
-     * alarms, odd ids map to stop alarms, preventing collisions.
+     * Stable request code derived from schedule id. Even codes are start
+     * alarms, odd codes are stop alarms, so a start and a stop for the same
+     * schedule can never collide.
      */
     private fun scheduleRequestCode(scheduleId: Long, isStart: Boolean): Int {
         return (scheduleId.toInt() * 2) + (if (isStart) 0 else 1)
     }
 
-    private const val MAX_SCHEDULES = 200
-
-    /**
-     * Convert [Calendar.DAY_OF_WEEK] (1=Sun, 7=Sat) to ISO-8601
-     * (1=Mon, 7=Sun).
-     */
-    private fun Int.toIsoDay(): Int = when (this) {
-        Calendar.MONDAY -> 1
-        Calendar.TUESDAY -> 2
-        Calendar.WEDNESDAY -> 3
-        Calendar.THURSDAY -> 4
-        Calendar.FRIDAY -> 5
-        Calendar.SATURDAY -> 6
-        Calendar.SUNDAY -> 7
-        else -> this
-    }
+    /** Highest schedule id reached by the [cancelAll] sweep. */
+    private const val SWEEP_MAX_SCHEDULE_ID = 200L
 }

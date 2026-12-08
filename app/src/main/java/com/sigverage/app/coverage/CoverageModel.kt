@@ -156,22 +156,30 @@ fun pickDominant(
     stats: CellStats,
     allowed: Set<NetworkType>,
 ): Pair<NetworkType, NetworkAggregate>? {
-    var best: Pair<NetworkType, NetworkAggregate>? = null
+    var bestNetwork: NetworkType? = null
+    var bestAggregate: NetworkAggregate? = null
     for ((net, agg) in stats.perNetwork) {
         if (net !in allowed) continue
-        val current = best ?: run {
-            best = net to agg
+        val current = bestAggregate
+        if (current == null) {
+            bestNetwork = net
+            bestAggregate = agg
             continue
         }
-        val other = current.second
         val better: Boolean = when {
-            agg.count != other.count -> agg.count > other.count
-            agg.lastTimestamp != other.lastTimestamp -> agg.lastTimestamp > other.lastTimestamp
-            else -> agg.meanDbm > other.meanDbm
+            agg.count != current.count -> agg.count > current.count
+            agg.lastTimestamp != current.lastTimestamp ->
+                agg.lastTimestamp > current.lastTimestamp
+            else -> agg.meanDbm > current.meanDbm
         }
-        if (better) best = net to agg
+        if (better) {
+            bestNetwork = net
+            bestAggregate = agg
+        }
     }
-    return best
+    val network = bestNetwork ?: return null
+    val aggregate = bestAggregate ?: return null
+    return network to aggregate
 }
 
 /** Map a mean dBm strength to the four buckets our visual encoding uses. */

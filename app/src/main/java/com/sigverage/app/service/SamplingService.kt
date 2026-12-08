@@ -4,16 +4,12 @@ import android.Manifest
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -91,7 +87,12 @@ class SamplingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        promoteToForeground()
+        if (!promoteToForeground()) {
+            // A typed foreground service cannot run without location access, so
+            // tear down here rather than being killed later.
+            stopSelf()
+            return START_NOT_STICKY
+        }
         registerTransitions()
 
         val isMoving = intent?.getBooleanExtra(EXTRA_IS_MOVING, false) ?: false
@@ -105,8 +106,17 @@ class SamplingService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val restart = Intent(applicationContext, SamplingService::class.java)
-        startForegroundService(restart)
+        // Swiping the task away must not silently pause recording: restart with
+        // the same "moving" state the service currently holds. An intent
+        // without EXTRA_IS_MOVING would read as "not moving" and stop sampling.
+        if (locationJob?.isActive == true) {
+            runCatching {
+                startForegroundService(
+                    Intent(applicationContext, SamplingService::class.java)
+                        .putExtra(EXTRA_IS_MOVING, true)
+                )
+            }
+        }
         super.onTaskRemoved(rootIntent)
     }
 
@@ -144,7 +154,8 @@ class SamplingService : Service() {
                     provider = fix.provider,
                     latitude = fix.latitude,
                     longitude = fix.longitude,
-                    accuracyMeters = fix.accuracyMeters
+                    accuracyMeters = fix.accuracyMeters,
+                    timestamp = fix.timestamp,
                 )
                 repo.add(reading)
                 lastRecordedTile = tile
@@ -203,18 +214,33 @@ class SamplingService : Service() {
         transitionsRegistered = false
     }
 
-    private fun promoteToForeground() {
+    /**
+     * Promote to a typed foreground service.
+     *
+     * Returns `false` when the promotion was refused - Android 14+ raises
+     * [SecurityException] if the typed permission (location) is not held, and
+     * Android 12+ raises [IllegalStateException] when background FGS starts are
+     * not allowed. Either way the service must not keep running.
+     */
+    private fun promoteToForeground(): Boolean {
         val notification = buildNotification()
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            notification,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            } else {
-                0
-            }
-        )
+        return try {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                } else {
+                    0
+                }
+            )
+            true
+        } catch (_: SecurityException) {
+            false
+        } catch (_: IllegalStateException) {
+            false
+        }
     }
 
     private fun buildNotification(): Notification {
@@ -245,15 +271,28 @@ class SamplingService : Service() {
         fun onTransition(context: Context, isMoving: Boolean) {
             val i = Intent(context, SamplingService::class.java)
                 .putExtra(EXTRA_IS_MOVING, isMoving)
-            context.startForegroundService(i)
+            runCatching { context.startForegroundService(i) }
         }
 
-        fun start(context: Context) {
-            PreferencesStore(context).recordingShouldBeRunning = true
+        /**
+         * @param recovery true when the caller is the watchdog retrying after the
+         * service was killed. A recovery attempt leaves the persisted intent alone:
+         * the watchdog only reschedules itself while that flag is set, so clearing
+         * it here would end recovery for good after a single refused start.
+         */
+        fun start(context: Context, recovery: Boolean = false) {
+            val prefs = PreferencesStore(context)
+            prefs.recordingShouldBeRunning = true
             WatchdogReceiver.scheduleNext(context)
             val i = Intent(context, SamplingService::class.java)
                 .putExtra(EXTRA_IS_MOVING, true)
-            context.startForegroundService(i)
+            runCatching { context.startForegroundService(i) }
+                .onFailure {
+                    // Background FGS starts can be refused (Android 12+). Don't
+                    // leave the persisted flag claiming recording is running,
+                    // unless this was a watchdog retry, which must stay armed.
+                    if (!recovery) prefs.recordingShouldBeRunning = false
+                }
         }
 
         fun stop(context: Context) {

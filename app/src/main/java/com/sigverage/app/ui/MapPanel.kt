@@ -155,7 +155,12 @@ fun MapPanel(
         // Tap a drawn tile -> remember it (opens the details sheet); tap empty
         // map -> clear. These only touch Compose state, so no filter is
         // captured stale here.
-        coverageOverlay.onTileTap = { tile, cell -> selectedTile = tile to cell }
+        coverageOverlay.onTileTap = { tile, cell ->
+            selectedTile = tile to cell
+            // Keep the overlay's highlight in sync with the open sheet.
+            coverageOverlay.setSelectedTile(tile)
+            mapView.invalidate()
+        }
         coverageOverlay.onSelectionCleared = { selectedTile = null }
 
         // Coverage grid is drawn below the location overlay so the
