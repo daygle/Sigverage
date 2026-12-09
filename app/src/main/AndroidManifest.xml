@@ -17,6 +17,8 @@
 
     <!-- osmdroid tile downloads -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- osmdroid's NetworkAvailabliltyCheck reads this permission to skip
+         tile downloads while offline. The app does not read it directly. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Foreground service (Android 14 typed service needs explicit type permission) -->
