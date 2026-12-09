@@ -80,10 +80,9 @@ kotlin {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
-    // Not referenced from app code, but it pins androidx.fragment above the
-    // 1.1.0 that play-services-location pulls in transitively. Dropping it
-    // downgrades fragment rather than removing anything.
-    implementation(libs.androidx.appcompat)
+    // Not referenced from app code, but it keeps androidx.fragment above the
+    // 1.1.0 that play-services-location pulls in transitively.
+    implementation(libs.androidx.fragment)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
