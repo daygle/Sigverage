@@ -4,7 +4,7 @@ kotlin = "2.5.0"
 # KSP 2.x is the KSP2 implementation and carries no "-x.y.z" Kotlin suffix;
 # KSP1 does not support Kotlin 2.3+.
 ksp = "2.3.15"
-coreKtx = "1.19.1"
+coreKtx = "1.20.0"
 lifecycle = "2.11.1"
 activityCompose = "1.13.0"
 composeBom = "2026.12.00"
