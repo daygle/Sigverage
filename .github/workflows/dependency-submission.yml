@@ -50,7 +50,7 @@ jobs:
         # Third-party action: pinned to a full commit SHA, like
         # gradle/actions/setup-gradle in android-ci.yml. Dependabot keeps the
         # SHA and the comment in sync.
-        uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           # Only the project's own compile and runtime classpaths: this covers
           # the app's real dependencies and its test dependencies, and drops
