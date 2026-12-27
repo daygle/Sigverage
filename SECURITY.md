@@ -18,8 +18,9 @@ best-effort basis as shown below.
 
 Please report security vulnerabilities privately — do **not** open a public issue.
 
-- **Email**: [security@sigverage.app](mailto:security@sigverage.app)
-- **Subject**: `[Security] <short description>`
+Use GitHub's private reporting:
+[Report a vulnerability](https://github.com/daygle/Sigverage/security/advisories/new).
+Only the maintainer and the people added to the report can see it.
 
 Please include:
 
@@ -28,10 +29,10 @@ Please include:
 - Steps to reproduce, or a minimal proof of concept
 - Any suggested fix, if you have one
 
-You will receive an acknowledgement within 48 hours and a status update at least every
-7 days until the issue is resolved. If the vulnerability is confirmed, a fix will be
-released as soon as possible and you may be credited (unless you prefer to remain
-anonymous).
+This is a small project, so there is no guaranteed response time. If the vulnerability
+is confirmed, a fix will be released as soon as possible and you may be credited (unless
+you prefer to remain anonymous). Please allow time for a fix before sharing details
+publicly.
 
 ## Scope
 
