@@ -1,4 +1,4 @@
-name: Dependency submission
+name: Dependency Submission
 
 # Replaces GitHub's "Automatic Dependency Submission (Gradle)", which uploads
 # every configuration it can resolve. That put the Android Gradle Plugin's own
