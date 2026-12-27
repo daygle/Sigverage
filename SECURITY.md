@@ -18,8 +18,9 @@ best-effort basis as shown below.
 
 Please report security vulnerabilities privately — do **not** open a public issue.
 
-- **Email**: [security@sigverage.app](mailto:security@sigverage.app)
-- **Subject**: `[Security] <short description>`
+Use GitHub's private reporting:
+[Report a vulnerability](https://github.com/daygle/Sigverage/security/advisories/new).
+Only the maintainer and the people added to the report can see it.
 
 Please include:
 
