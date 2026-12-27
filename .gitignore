@@ -20,3 +20,20 @@ captures/
 .freebuff/
 .artifacts/
 
+
+# Secrets and signing keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+keystore.properties
+
+# Editor, system and log files
+.vscode/
+*.swp
+Thumbs.db
+*.log
