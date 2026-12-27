@@ -196,7 +196,7 @@ CI runs `assembleDebug`, `lintDebug` and `testDebugUnitTest` on every pull reque
 
 ## 📄 License
 
-Private / Unreleased. (c) 2026 Sigverage Authors.
+[MIT](LICENSE)
 
 ---
 
